@@ -11,20 +11,38 @@
 import argparse
 import os
 import shutil
+import struct
 from pathlib import Path
-from PIL import Image
 
 PICTURE = Path(__file__).resolve().parent / "cat-v2-1024.jpg"
 MAX_BYTES = 1_048_576
 
+def jpeg_size(data):
+    if data[:2] != b"\xff\xd8":
+        raise SystemExit("picture must start with the JPEG marker")
+    pos = 2
+    while pos + 4 <= len(data):
+        if data[pos] != 0xFF:
+            raise SystemExit("bad JPEG marker")
+        marker = data[pos + 1]
+        if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+            pos += 2
+            continue
+        length = struct.unpack(">H", data[pos + 2:pos + 4])[0]
+        if marker in (0xC0, 0xC1, 0xC2):
+            height = struct.unpack(">H", data[pos + 5:pos + 7])[0]
+            width = struct.unpack(">H", data[pos + 7:pos + 9])[0]
+            return width, height
+        pos += 2 + length
+    raise SystemExit("no JPEG size marker found")
+
 def check_picture():
-    with Image.open(PICTURE) as photo:
-        if photo.format != "JPEG":
-            raise SystemExit(f"picture must be JPEG, got {photo.format}")
-        if photo.size != (1024, 1024):
-            raise SystemExit(f"picture must be 1024x1024, got {photo.size}")
-    if PICTURE.stat().st_size > MAX_BYTES:
+    data = PICTURE.read_bytes()
+    if len(data) > MAX_BYTES:
         raise SystemExit("picture is over the 1 MiB limit")
+    width, height = jpeg_size(data)
+    if (width, height) != (1024, 1024):
+        raise SystemExit(f"picture must be 1024x1024, got {width}x{height}")
 
 def write_entry(target_dir):
     check_picture()
