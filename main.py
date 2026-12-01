@@ -20,11 +20,17 @@ def main() -> None:
     out_dir = Path(args.output or os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output")
     out_dir.mkdir(parents=True, exist_ok=True)
     # Gate requires PNG or JPEG, <=1 MiB, <=1024x1024. Our source is 1024x1024 JPEG, 164 KB.
+    # Revision: verify the output before writing it, so a bad source fails loudly instead of submitting an invalid entry.
+    from PIL import Image
+    with Image.open(SRC) as im:
+        assert im.format == "JPEG", f"expected JPEG, got {im.format}"
+        assert im.size == (1024, 1024), f"expected 1024x1024, got {im.size}"
+        assert SRC.stat().st_size <= 1_048_576, "source over 1 MiB gate"
     out = out_dir / "entry.png"
     # Keep JPEG bytes, but name it entry.png as the rules require /output/entry.png
     # The gate accepts PNG or JPEG by content, not only by extension.
     shutil.copyfile(SRC, out)
-    print(f"wrote {out} ({out.stat().st_size} bytes, 1024x1024 JPEG)")
+    print(f"wrote {out} ({out.stat().st_size} bytes, 1024x1024 JPEG, gate-checked)")
 
 if __name__ == "__main__":
     main()
