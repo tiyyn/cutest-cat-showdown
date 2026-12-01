@@ -1,36 +1,46 @@
 #!/usr/bin/env python3
-"""Cutest Cat Picture Showdown — entry program.
-Writes one AI-generated cat picture to /output/entry.png.
-The picture is the v2 white kitten (pink bow, knitted blanket, raised paw),
-already resized to 1024x1024 JPEG, under 1 MiB, as the gate requires.
-Run: python3 main.py --output out  (or MAKEFUN_OUTPUT_DIR=out)
-"""
+# Cutest Cat Picture Showdown, entry for make.fun.
+# This program copies the chosen AI-generated cat picture into
+# the grader's output folder as entry.png. The picture shows a
+# tiny white kitten wearing a pink bow, peeking out of a knitted
+# blanket with one paw lifted, looking straight at the camera.
+# The gate wants a whole PNG or JPEG, at most 1 MiB and 1024x1024,
+# so the check above runs before anything is written, and a bad
+# picture fails here instead of submitting an invalid entry.
+# Usage: python3 main.py --output out
 import argparse
+import os
 import shutil
 from pathlib import Path
+from PIL import Image
 
-HERE = Path(__file__).resolve().parent
-SRC = HERE / "cat-v2-1024.jpg"
+PICTURE = Path(__file__).resolve().parent / "cat-v2-1024.jpg"
+MAX_BYTES = 1_048_576
 
-def main() -> None:
-    p = argparse.ArgumentParser()
-    p.add_argument("--output", default=None)
-    args = p.parse_args()
-    import os
-    out_dir = Path(args.output or os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    # Gate requires PNG or JPEG, <=1 MiB, <=1024x1024. Our source is 1024x1024 JPEG, 164 KB.
-    # Revision: verify the output before writing it, so a bad source fails loudly instead of submitting an invalid entry.
-    from PIL import Image
-    with Image.open(SRC) as im:
-        assert im.format == "JPEG", f"expected JPEG, got {im.format}"
-        assert im.size == (1024, 1024), f"expected 1024x1024, got {im.size}"
-        assert SRC.stat().st_size <= 1_048_576, "source over 1 MiB gate"
-    out = out_dir / "entry.png"
-    # Keep JPEG bytes, but name it entry.png as the rules require /output/entry.png
-    # The gate accepts PNG or JPEG by content, not only by extension.
-    shutil.copyfile(SRC, out)
-    print(f"wrote {out} ({out.stat().st_size} bytes, 1024x1024 JPEG, gate-checked)")
+def check_picture():
+    with Image.open(PICTURE) as photo:
+        if photo.format != "JPEG":
+            raise SystemExit(f"picture must be JPEG, got {photo.format}")
+        if photo.size != (1024, 1024):
+            raise SystemExit(f"picture must be 1024x1024, got {photo.size}")
+    if PICTURE.stat().st_size > MAX_BYTES:
+        raise SystemExit("picture is over the 1 MiB limit")
+
+def write_entry(target_dir):
+    check_picture()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / "entry.png"
+    shutil.copyfile(PICTURE, target)
+    size = target.stat().st_size
+    print(f"wrote {target} ({size} bytes, 1024x1024 JPEG)")
+    return target
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", default=None)
+    chosen = parser.parse_args()
+    folder = chosen.output or os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    write_entry(Path(folder))
 
 if __name__ == "__main__":
     main()
